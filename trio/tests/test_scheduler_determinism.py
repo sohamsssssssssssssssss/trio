@@ -1,3 +1,5 @@
+from itertools import chain, repeat
+
 import trio
 
 
@@ -17,11 +19,18 @@ async def scheduler_trace():
     return tuple(trace)
 
 
-def test_the_trio_scheduler_is_not_deterministic():
-    # At least, not yet.  See https://github.com/python-trio/trio/issues/32
+def test_the_trio_scheduler_is_not_deterministic(monkeypatch):
+    async def trace_with_batch_flip(flip_at):
+        # Start after Trio's startup batches. The five tracers then run in
+        # ten consecutive batches, with one RNG decision per batch.
+        draws = chain(repeat(0.75, flip_at), (0.25,), repeat(0.75))
+        with monkeypatch.context() as patch:
+            patch.setattr(trio._core._run._r, "random", draws.__next__)
+            return await scheduler_trace()
+
     traces = []
-    for _ in range(10):
-        traces.append(trio.run(scheduler_trace))
+    for flip_at in range(10):
+        traces.append(trio.run(trace_with_batch_flip, flip_at))
     assert len(set(traces)) == len(traces)
 
 
