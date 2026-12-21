@@ -20,8 +20,13 @@ async def scheduler_trace():
 def test_the_trio_scheduler_is_not_deterministic():
     # At least, not yet.  See https://github.com/python-trio/trio/issues/32
     traces = []
-    for _ in range(10):
-        traces.append(trio.run(scheduler_trace))
+    state = trio._core._run._r.getstate()
+    try:
+        trio._core._run._r.seed(0)
+        for _ in range(10):
+            traces.append(trio.run(scheduler_trace))
+    finally:
+        trio._core._run._r.setstate(state)
     assert len(set(traces)) == len(traces)
 
 
